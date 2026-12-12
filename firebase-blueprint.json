@@ -1,0 +1,368 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Maps an authenticated user account to their active shared household without storing public PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "householdId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "householdId", "createdAt", "updatedAt"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Lookup record linking an exact household invite code to a householdId for joining across devices.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteCode", "householdId", "householdName", "ownerId", "createdAt"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Shared household workspace for strictly gluten-free meal planning across family devices.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "recentMealTitles": {
+          "type": "array",
+          "description": "Bounded list of up to 30 recently generated meal titles to avoid repetition."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "ownerId", "inviteCode", "recentMealTitles", "createdAt", "updatedAt"]
+    },
+    "HouseholdAccount": {
+      "title": "HouseholdAccount",
+      "description": "Authenticated user membership document authorizing access to a household and its subcollections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "inviteCode", "createdAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Dining profile for an individual household member storing dietary goals, ingredient preferences, and swipe choices.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "roleLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "avatarColor": {
+          "type": "string",
+          "enum": ["forest", "sage", "amber", "clay", "slate", "plum"]
+        },
+        "goals": {
+          "type": "array",
+          "description": "Bounded list of up to 12 personal nutritional goals."
+        },
+        "dietaryNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "likedIngredients": {
+          "type": "array",
+          "description": "Bounded list of up to 40 liked ingredients."
+        },
+        "dislikedIngredients": {
+          "type": "array",
+          "description": "Bounded list of up to 40 disliked ingredients."
+        },
+        "lovedItems": {
+          "type": "array",
+          "description": "Bounded list of up to 60 swipe card IDs marked Love."
+        },
+        "okayItems": {
+          "type": "array",
+          "description": "Bounded list of up to 60 swipe card IDs marked Okay."
+        },
+        "hatedItems": {
+          "type": "array",
+          "description": "Bounded list of up to 60 swipe card IDs marked Hate."
+        },
+        "skippedItems": {
+          "type": "array",
+          "description": "Bounded list of up to 60 swipe card IDs marked Skip."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "roleLabel",
+        "avatarColor",
+        "goals",
+        "dietaryNotes",
+        "likedIngredients",
+        "dislikedIngredients",
+        "lovedItems",
+        "okayItems",
+        "hatedItems",
+        "skippedItems",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedMeal": {
+      "title": "SavedMeal",
+      "description": "A generated celiac-safe meal idea with feedback, favorite status, cooking history, and optional full recipe.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "mealType": {
+          "type": "string",
+          "enum": ["breakfast", "snack", "full_meal"]
+        },
+        "effortLevel": {
+          "type": "string",
+          "enum": ["quick", "weeknight", "weekend"]
+        },
+        "prepTimeMinutes": {
+          "type": "number"
+        },
+        "servings": {
+          "type": "number"
+        },
+        "dinerIds": {
+          "type": "array"
+        },
+        "dinerNames": {
+          "type": "array"
+        },
+        "roughIngredients": {
+          "type": "array"
+        },
+        "celiacAlerts": {
+          "type": "array"
+        },
+        "compromiseTips": {
+          "type": "array"
+        },
+        "nutritionalHighlights": {
+          "type": "array"
+        },
+        "rating": {
+          "type": "string",
+          "enum": ["up", "down", "none"]
+        },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "cookedCount": {
+          "type": "number"
+        },
+        "lastCookedAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "hasFullRecipe": {
+          "type": "boolean"
+        },
+        "fullRecipeIngredients": {
+          "type": "array"
+        },
+        "fullRecipeSteps": {
+          "type": "array"
+        },
+        "fullRecipePrepNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "mealType",
+        "effortLevel",
+        "prepTimeMinutes",
+        "servings",
+        "dinerIds",
+        "dinerNames",
+        "roughIngredients",
+        "celiacAlerts",
+        "compromiseTips",
+        "nutritionalHighlights",
+        "rating",
+        "isFavorite",
+        "cookedCount",
+        "lastCookedAt",
+        "hasFullRecipe",
+        "fullRecipeIngredients",
+        "fullRecipeSteps",
+        "fullRecipePrepNotes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user-to-household mapping accessible strictly by the authenticated owner."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Exact-code invite lookup document for joining a shared household (get-only, never listable)."
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Shared household root document accessible strictly to members in the accounts subcollection."
+    },
+    "/households/{householdId}/accounts/{accountUid}": {
+      "schema": { "$ref": "#/entities/HouseholdAccount" },
+      "description": "Master gate subcollection of authenticated user accounts belonging to a household."
+    },
+    "/households/{householdId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Household dining member profiles, goals, liked/disliked ingredients, and swipe preferences."
+    },
+    "/households/{householdId}/meals/{mealId}": {
+      "schema": { "$ref": "#/entities/SavedMeal" },
+      "description": "Rated, favorited, cooked, and expanded gluten-free meal ideas for the household."
+    }
+  }
+}

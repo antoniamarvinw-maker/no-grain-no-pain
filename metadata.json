@@ -1,0 +1,6 @@
+{
+  "name": "Grainfree Table",
+  "description": "Shared household meal planner for strictly gluten-free, celiac-safe meal ideas, taste swipe profiles, smart compromise tips, and on-demand recipes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

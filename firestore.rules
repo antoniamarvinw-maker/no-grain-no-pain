@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Reusable Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 20 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(listVal, maxLen, maxItemLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    // Master Gate: Synchronous check that the authenticated user is a current member of the household
+    function isHouseholdAccount(householdId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/households/$(householdId)/accounts/$(request.auth.uid));
+    }
+
+    function isHouseholdOwner(householdId) {
+      return isHouseholdAccount(householdId)
+        && get(/databases/$(database)/documents/households/$(householdId)/accounts/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'householdId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'householdId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.householdId is string && data.householdId.size() <= 128
+        && (data.householdId == '' || isValidId(data.householdId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'householdId', 'householdName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'householdId', 'householdName', 'ownerId', 'createdAt'])
+        && isValidInviteCode(data.inviteCode) && data.inviteCode == inviteCode
+        && isValidId(data.householdId)
+        && data.householdName is string && data.householdName.size() >= 1 && data.householdName.size() <= 80
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHousehold(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'inviteCode', 'recentMealTitles', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerId', 'inviteCode', 'recentMealTitles', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidId(data.ownerId)
+        && isValidInviteCode(data.inviteCode)
+        && isValidStringList(data.recentMealTitles, 30, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdAccount(data, accountUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'inviteCode', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'inviteCode', 'createdAt'])
+        && data.uid is string && data.uid == accountUid && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role in ['owner', 'member']
+        && isValidInviteCode(data.inviteCode)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemberProfile(data) {
+      return data.keys().hasAll([
+          'name', 'roleLabel', 'avatarColor', 'goals', 'dietaryNotes',
+          'likedIngredients', 'dislikedIngredients',
+          'lovedItems', 'okayItems', 'hatedItems', 'skippedItems',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'roleLabel', 'avatarColor', 'goals', 'dietaryNotes',
+          'likedIngredients', 'dislikedIngredients',
+          'lovedItems', 'okayItems', 'hatedItems', 'skippedItems',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && data.roleLabel is string && data.roleLabel.size() <= 30
+        && data.avatarColor is string && data.avatarColor in ['forest', 'sage', 'amber', 'clay', 'slate', 'plum']
+        && isValidStringList(data.goals, 12, 80)
+        && data.dietaryNotes is string && data.dietaryNotes.size() <= 300
+        && isValidStringList(data.likedIngredients, 40, 80)
+        && isValidStringList(data.dislikedIngredients, 40, 80)
+        && isValidStringList(data.lovedItems, 60, 80)
+        && isValidStringList(data.okayItems, 60, 80)
+        && isValidStringList(data.hatedItems, 60, 80)
+        && isValidStringList(data.skippedItems, 60, 80)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedMeal(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'mealType', 'effortLevel',
+          'prepTimeMinutes', 'servings', 'dinerIds', 'dinerNames',
+          'roughIngredients', 'celiacAlerts', 'compromiseTips', 'nutritionalHighlights',
+          'rating', 'isFavorite', 'cookedCount', 'lastCookedAt',
+          'hasFullRecipe', 'fullRecipeIngredients', 'fullRecipeSteps', 'fullRecipePrepNotes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'mealType', 'effortLevel',
+          'prepTimeMinutes', 'servings', 'dinerIds', 'dinerNames',
+          'roughIngredients', 'celiacAlerts', 'compromiseTips', 'nutritionalHighlights',
+          'rating', 'isFavorite', 'cookedCount', 'lastCookedAt',
+          'hasFullRecipe', 'fullRecipeIngredients', 'fullRecipeSteps', 'fullRecipePrepNotes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.mealType is string && data.mealType in ['breakfast', 'snack', 'full_meal']
+        && data.effortLevel is string && data.effortLevel in ['quick', 'weeknight', 'weekend']
+        && data.prepTimeMinutes is number && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 300
+        && data.servings is number && data.servings >= 1 && data.servings <= 20
+        && isValidStringList(data.dinerIds, 20, 128)
+        && isValidStringList(data.dinerNames, 20, 60)
+        && isValidStringList(data.roughIngredients, 30, 180)
+        && isValidStringList(data.celiacAlerts, 10, 260)
+        && isValidStringList(data.compromiseTips, 10, 260)
+        && isValidStringList(data.nutritionalHighlights, 10, 120)
+        && data.rating is string && data.rating in ['up', 'down', 'none']
+        && data.isFavorite is bool
+        && data.cookedCount is number && data.cookedCount >= 0 && data.cookedCount <= 1000
+        && data.lastCookedAt is string && data.lastCookedAt.size() <= 40
+        && data.hasFullRecipe is bool
+        && isValidStringList(data.fullRecipeIngredients, 60, 200)
+        && isValidStringList(data.fullRecipeSteps, 40, 600)
+        && data.fullRecipePrepNotes is string && data.fullRecipePrepNotes.size() <= 600
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Private User Account Mapping (Owner-Only, No Listing)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'householdId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Household Invite Code Lookup (Exact-Code Get Only, Never Listable)
+    match /invites/{inviteCode} {
+      allow get: if isVerifiedUser() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && isValidHouseholdInvite(incoming(), inviteCode)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(incoming().householdId));
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidInviteCode(inviteCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Shared Households
+    match /households/{householdId} {
+      allow get: if isSignedIn()
+        && isValidId(householdId)
+        && (isHouseholdAccount(householdId) || (resource != null && existing().ownerId == request.auth.uid));
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(householdId)
+        && isValidHousehold(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(householdId)/accounts/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(householdId)
+        && isValidHousehold(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner renames household
+          (isHouseholdOwner(householdId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']))
+          ||
+          // Action 2: Any household member updates recent generated meal titles for repeat avoidance
+          (isHouseholdAccount(householdId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['recentMealTitles', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(householdId)
+        && isHouseholdOwner(householdId);
+
+      // 4. Household Authenticated Accounts (Master Gate Subcollection)
+      match /accounts/{accountUid} {
+        allow get: if isSignedIn()
+          && isValidId(householdId)
+          && isValidId(accountUid)
+          && (request.auth.uid == accountUid || isHouseholdAccount(householdId));
+        allow list: if isValidId(householdId) && isHouseholdAccount(householdId);
+        allow create: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(accountUid)
+          && isValidHouseholdAccount(incoming(), accountUid)
+          && incoming().createdAt == request.time
+          && (
+            // Owner bootstrapping their own household in the same batch
+            (incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid
+              && incoming().inviteCode == getAfter(/databases/$(database)/documents/households/$(householdId)).data.inviteCode)
+            ||
+            // Member joining an existing household using the exact invite code
+            (incoming().role == 'member'
+              && exists(/databases/$(database)/documents/households/$(householdId))
+              && incoming().inviteCode == get(/databases/$(database)/documents/households/$(householdId)).data.inviteCode)
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(accountUid)
+          && (
+            // Member leaves household
+            (request.auth.uid == accountUid && existing().role == 'member')
+            ||
+            // Owner revokes another member
+            (isHouseholdOwner(householdId) && existing().role == 'member')
+          );
+      }
+
+      // 5. Household Dining Member Profiles
+      match /members/{memberId} {
+        allow get: if isValidId(householdId) && isValidId(memberId) && isHouseholdAccount(householdId);
+        allow list: if isValidId(householdId) && isHouseholdAccount(householdId);
+        allow create: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(memberId)
+          && isValidMemberProfile(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isHouseholdAccount(householdId);
+        allow update: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(memberId)
+          && isValidMemberProfile(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isHouseholdAccount(householdId)
+          && (
+            // Action 1: Update profile details, goals, and ingredient likes/dislikes
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'roleLabel', 'avatarColor', 'goals', 'dietaryNotes',
+              'likedIngredients', 'dislikedIngredients', 'updatedAt'
+            ])
+            ||
+            // Action 2: Save preference swipe card answers
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lovedItems', 'okayItems', 'hatedItems', 'skippedItems', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(memberId)
+          && isHouseholdAccount(householdId);
+      }
+
+      // 6. Household Saved Meals, Feedback & Recipes
+      match /meals/{mealId} {
+        allow get: if isValidId(householdId) && isValidId(mealId) && isHouseholdAccount(householdId);
+        allow list: if isValidId(householdId) && isHouseholdAccount(householdId);
+        allow create: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(mealId)
+          && isValidSavedMeal(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isHouseholdAccount(householdId);
+        allow update: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(mealId)
+          && isValidSavedMeal(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isHouseholdAccount(householdId)
+          && (
+            // Action 1: Give thumbs up / thumbs down / toggle favorite
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'isFavorite', 'updatedAt'])
+            ||
+            // Action 2: Mark meal as cooked
+            incoming().diff(existing()).affectedKeys().hasOnly(['cookedCount', 'lastCookedAt', 'updatedAt'])
+            ||
+            // Action 3: Save expanded full recipe details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'hasFullRecipe', 'fullRecipeIngredients', 'fullRecipeSteps', 'fullRecipePrepNotes', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(householdId)
+          && isValidId(mealId)
+          && isHouseholdAccount(householdId);
+      }
+    }
+  }
+}
